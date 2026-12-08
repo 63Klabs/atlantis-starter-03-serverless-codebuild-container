@@ -14,7 +14,7 @@ Follow your organization's guidelines for repository and pipeline management.
 
 Before deploying this application, ensure the following are in place:
 
-- The pipeline's CloudFormation service role must include a CodeBuild managed policy. Add it via the `CloudFormationSvcRoleIncludeManagedPolicyArns` pipeline parameter — this allows the CloudFormation service role to create and manage CodeBuild, EventBridge Scheduler, and related resources in the application stack.
+- The pipeline's CloudFormation service role must include the CodeBuild CRUD managed policy created by your organization's Atlantis account-wide infrastructure stack. Add it through the `CloudFormationSvcRoleIncludeManagedPolicyArns` parameter on each pipeline. The policy covers CodeBuild projects and `/aws/codebuild/*` log groups only. See [Attaching the CodeBuild CRUD Managed Policy](docs/admin-ops/README.md#attaching-the-codebuild-crud-managed-policy) for how to find the policy ARN and attach it.
 - An S3 DevOps bucket (using `template-storage-s3-devops.yml`) must be deployed with the same `Prefix` and `ProjectId` to grant the pipeline's CodeBuild project permission to copy `commands.yml` and `scripts/` to the S3 Static Host Bucket.
 - The `S3StaticHostBucket` parameter of the DevOps bucket must be passed to the pipeline — this is the S3 bucket name where `commands.yml` and `scripts/` are stored for the Scheduled CodeBuild.
 

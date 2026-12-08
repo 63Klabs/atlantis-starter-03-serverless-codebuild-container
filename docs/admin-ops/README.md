@@ -2,36 +2,81 @@
 
 Operational guidance for administrators managing the Scheduled CodeBuild environment and pipeline.
 
-## Deploying the CodeBuild CRUD Managed Policy
+## Attaching the CodeBuild CRUD Managed Policy
 
-The application stack requires the CloudFormation service role to have permissions for creating CodeBuild projects and `/aws/codebuild/` log groups. A managed policy template is provided at `docs/admin-ops/template-policy-crud-codebuild.yml`.
+The pipeline's CloudFormation service role cannot create CodeBuild projects or `/aws/codebuild/` log groups by default. The application stack creates the CodeBuild project `<Prefix>-<ProjectId>-<StageId>-SchedContainer` (`SchedContainer`) and its log group `/aws/codebuild/<Prefix>-<ProjectId>-<StageId>-SchedContainer`, so the service role of every pipeline that deploys this application needs the CodeBuild CRUD managed policy.
 
-This policy uses ABAC (`${aws:PrincipalTag/atlantis:Application}`) so it only needs to be deployed once per account. Every pipeline whose CloudFormation service role carries the `atlantis:Application` tag will be scoped to manage only its own CodeBuild resources.
+### Where the policy comes from
 
-### Deploy
+The policy `<OrgPrefix>-ManagedPolicyForPipeline-CodeBuildCrud` is created once per account by the Atlantis platform administrator in the account-wide infrastructure stack (conventionally named `<OrgPrefix>-Atlantis-Account-Wide-Infra`). See:
 
-```bash
-aws cloudformation deploy \
-  --template-file docs/admin-ops/template-policy-crud-codebuild.yml \
-  --stack-name atlantis-policy-cfn-codebuild-crud \
-  --capabilities CAPABILITY_NAMED_IAM \
-  --parameter-overrides \
-    PolicyName=atlantis-CfnSvcRole-CodeBuildCRUD \
-    RolePath=/
+- [Account-wide infrastructure README](https://github.com/63Klabs/atlantis-sam-templates/blob/main/docs/templates/v2/account/account-wide-infrastructure-README.md) (atlantis-sam-templates)
+- [Account-wide set-up guide](https://github.com/63Klabs/atlantis-platform-admin/blob/main/account-wide-set-up/README.md) (atlantis-platform-admin)
+
+If the stack is not deployed in the account, ask the platform administrator to deploy it. Do not deploy a copy of the policy.
+
+### Find the policy ARN
+
+Copy the ARN from one of the lookups below rather than building it by hand, because the administrator's `RolePath` is part of the ARN. All three commands are read-only.
+
+1. Read the `CodeBuildCrudPolicyArn` output of the account-wide infrastructure stack:
+
+   ```bash
+   aws cloudformation describe-stacks \
+     --stack-name <OrgPrefix>-Atlantis-Account-Wide-Infra \
+     --query "Stacks[0].Outputs[?OutputKey=='CodeBuildCrudPolicyArn'].OutputValue" \
+     --output text
+   ```
+
+2. Read the stack export `<OrgPrefix>-ProjectPipeline-CodeBuildCrud-Arn`. This lookup does not require IAM read permissions:
+
+   ```bash
+   aws cloudformation list-exports \
+     --query "Exports[?Name=='<OrgPrefix>-ProjectPipeline-CodeBuildCrud-Arn'].Value" \
+     --output text
+   ```
+
+3. If `OrgPrefix` is not known, find the policy by its name suffix:
+
+   ```bash
+   aws iam list-policies \
+     --scope Local \
+     --query "Policies[?ends_with(PolicyName, '-ManagedPolicyForPipeline-CodeBuildCrud')].Arn" \
+     --output text
+   ```
+
+### Attach the policy to each pipeline
+
+Add the ARN to the `CloudFormationSvcRoleIncludeManagedPolicyArns` parameter of every pipeline that deploys this application. This includes every stage (for example test, beta, and prod) and, for cross-account set-ups, the receiving pipeline in each account. If the parameter already has values, append the ARN to the comma-delimited list.
+
+Make the change with your organization's Atlantis SAM config scripts:
+
+1. Update the pipeline configuration with `./cli/config.py pipeline ...`.
+2. Deploy the update with `./cli/deploy.py pipeline ...`.
+
+### Tag requirement (ABAC)
+
+The policy grants CodeBuild project actions only when the `atlantis:ApplicationDeploymentId` tag on the CloudFormation service role equals the same tag on the CodeBuild project (value `<Prefix>-<ProjectId>-<StageId>`).
+
+- The Atlantis SAM config scripts set the role's tag as a pipeline stack tag.
+- `application-infrastructure/template-configuration.json` sets the project's tag.
+
+Do not remove either tag.
+
+### Recognizing a missing policy
+
+If the policy is not attached, the first deployment fails with a denial for the CloudFormation service role. Either of the following errors may be reported first:
+
+```text
+User: arn:aws:sts::<AccountId>:assumed-role/<Prefix>-Worker-<ProjectId>-<StageId>-CloudFormationSvcRole/AWSCloudFormation
+is not authorized to perform: logs:CreateLogGroup on resource:
+arn:aws:logs:<Region>:<AccountId>:log-group:/aws/codebuild/<Prefix>-<ProjectId>-<StageId>-SchedContainer
+
+User: arn:aws:sts::<AccountId>:assumed-role/<Prefix>-Worker-<ProjectId>-<StageId>-CloudFormationSvcRole/AWSCloudFormation
+is not authorized to perform: codebuild:CreateProject
 ```
 
-### Attach to Pipeline
-
-After deployment, retrieve the policy ARN from the stack output:
-
-```bash
-aws cloudformation describe-stacks \
-  --stack-name atlantis-policy-cfn-codebuild-crud \
-  --query "Stacks[0].Outputs[?OutputKey=='PolicyArn'].OutputValue" \
-  --output text
-```
-
-Then pass the ARN to your pipeline's `CloudFormationSvcRoleIncludeManagedPolicyArns` parameter when configuring or updating the pipeline.
+If you see either error, ask the platform administrator to attach the policy to the pipeline as described above.
 
 ---
 
