@@ -5,7 +5,7 @@
 # Atlantis for AWS SAM Deployments
 # Starter 03 - Serverless CodeBuild Container
 # Author: Chad Kluck - 63klabs.net
-# Version: v0.0.1/2026-04-18
+# Version: v0.0.2/2026-12-10
 
 # Documentation, Issues/Feature Requests, Latest Updates, and Security Reports on GitHub:
 # https://github.com/63Klabs/atlantis-starter-03-serverless-codebuild-container
@@ -350,14 +350,23 @@ Resources:
                     s3:prefix:
                       - !Sub '${Prefix}-${ProjectId}-${StageId}/*'
                   
-              - Sid: CloudWatchLogsAccess
+              # CloudWatch Logs uses two ARN forms. Fn::GetAtt Arn on AWS::Logs::LogGroup returns a Log Stream ARN
+              # (it ends in :*), which authorizes only the log stream actions. Log group actions need the plain
+              # Log Group ARN. From April 26, 2027 AWS no longer accepts a Log Stream ARN for log group actions.
+              - Sid: CloudWatchLogsWriteLogStreams
                 Effect: Allow
                 Action:
-                  - logs:CreateLogGroup
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource:
-                  - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/${Prefix}-${ProjectId}-${StageId}-SchedContainer:*'
+                  - !GetAtt SchedContainerLogGroup.Arn # Log Stream ARN (ends in :*)
+
+              - Sid: CloudWatchLogsCreateLogGroup
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                Resource:
+                  - !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${SchedContainerLogGroup}' # Log Group ARN (Ref is the log group name)
 
   # -- EventBridge Scheduler Role --
 

@@ -92,7 +92,7 @@ ls ${S3_MOUNT_POINT}/
 cat ${S3_MOUNT_POINT}/data/input.csv
 ```
 
-> **Note:** The CodeBuild execution role needs appropriate S3 permissions on the mounted bucket. By default, `CodeBuildExecRole` only has `s3:GetObject` on the static host bucket. You will need to add S3 permissions for the mounted bucket to `CodeBuildExecRole` in `template.yml`.
+> **Note:** The CodeBuild execution role needs appropriate S3 permissions on the mounted bucket. By default, `SchedContainerExecRole` only has `s3:GetObject` on the static host bucket. You will need to add S3 permissions for the mounted bucket to `SchedContainerExecRole` in `template.yml`.
 
 ## Copying or Syncing Files to and from S3
 
@@ -126,7 +126,7 @@ aws s3 sync /tmp/results/ s3://my-bucket/results/
 
 ### Permissions
 
-By default, `CodeBuildExecRole` only has `s3:GetObject` on the static host bucket (`S3StaticHostBucket`). To read from or write to other S3 buckets, add the necessary permissions to `CodeBuildExecRole` in `template.yml`. For example:
+By default, `SchedContainerExecRole` only has `s3:GetObject` on the static host bucket (`S3StaticHostBucket`). To read from or write to other S3 buckets, add the necessary permissions to `SchedContainerExecRole` in `template.yml`. For example:
 
 ```yaml
 - Sid: AdditionalS3Access
@@ -157,11 +157,11 @@ GIT_TOKEN=$(aws ssm get-parameter --name "${PARAM_STORE_HIERARCHY}GitToken" --wi
 git clone https://${GIT_TOKEN}@github.com/my-org/my-repo.git /tmp/my-repo
 ```
 
-> **Note:** You will need to add permissions to `CodeBuildExecRole` for any additional SSM parameters or Secrets Manager secrets beyond the default `ParameterStoreHierarchy` path. The default role already has `ssm:GetParameter` and `ssm:GetParametersByPath` scoped to the application's parameter hierarchy.
+> **Note:** You will need to add permissions to `SchedContainerExecRole` for any additional SSM parameters or Secrets Manager secrets beyond the default `ParameterStoreHierarchy` path. The default role already has `ssm:GetParameter` and `ssm:GetParametersByPath` scoped to the application's parameter hierarchy.
 
 ## Using the AWS CLI
 
-The AWS CLI is pre-installed in the CodeBuild environment. Any commands you run will use the credentials from `CodeBuildExecRole`.
+The AWS CLI is pre-installed in the CodeBuild environment. Any commands you run will use the credentials from `SchedContainerExecRole`.
 
 ### Example: Reading an SSM Parameter
 
@@ -183,7 +183,7 @@ aws lambda invoke --function-name my-function /tmp/response.json
 aws sns publish --topic-arn arn:aws:sns:us-east-1:123456789012:my-topic --message "Hello"
 ```
 
-> **Note:** Permissions must be added to `CodeBuildExecRole` in `template.yml` for any AWS service you want to access. The default role only has permissions for SSM Parameter Store (scoped to the application hierarchy), S3 (read-only on the static host bucket), and CloudWatch Logs.
+> **Note:** Permissions must be added to `SchedContainerExecRole` in `template.yml` for any AWS service you want to access. The default role only has permissions for SSM Parameter Store (scoped to the application hierarchy), S3 (read-only on the static host bucket), and CloudWatch Logs.
 
 ## PrivilegedMode
 
